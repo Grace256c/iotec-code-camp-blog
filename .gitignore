@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Never commit credentials; keep only the safe setup template.
+.env
+.env.*
+!.env.example

@@ -29,11 +29,11 @@ iotec-code-camp-blog/
 ├── src/
 │   ├── components/
 │   │   ├── ui/                    # shadcn/ui components (e.g., button.tsx)
-│   │   ├── Header.tsx             # Public sticky top header
-│   │   ├── Footer.tsx             # Public footer with Admin Portal entry
-│   │   ├── AdminHeader.tsx        # Admin dashboard sticky top header
-│   │   ├── AdminFooter.tsx        # Admin dashboard footer
-│   │   └── AdminSidebar.tsx       # Admin dashboard sticky left navigation sidebar
+│   │   ├── guest/Header.tsx             # Public sticky top header
+│   │   ├── guest/Footer.tsx             # Public footer with Admin Portal entry
+│   │   ├── admin/AdminHeader.tsx        # Admin dashboard sticky top header
+│   │   ├── admin/AdminFooter.tsx        # Admin dashboard footer
+│   │   └── admin/AdminSidebar.tsx       # Admin dashboard sticky left navigation sidebar
 │   ├── layouts/
 │   │   ├── PublicLayout.tsx       # Wraps public pages with Header + Footer
 │   │   └── AdminLayout.tsx        # Wraps admin pages with AdminSidebar + AdminHeader + AdminFooter
@@ -130,7 +130,7 @@ Configure these variables on the **Convex deployment** (Dashboard > Settings > E
 | `IOTEC_PAY_WALLET_ID` | Wallet receiving blog collections |
 | `IOTEC_PAY_CURRENCY` | `ITX` for staging/dev test collections; `UGX` for live Ugandan payments |
 
-The amount is read from the published blog on the server; the deployment's `IOTEC_PAY_CURRENCY` determines the collection currency and the displayed currency. `ITX` accepts only provider test numbers `0111777770` through `0111777779`. `UGX` accepts local ten-digit numbers starting with `07` (sent to the provider as `2567...`). Payments are unavailable if the currency is unset. Collections are checked against iotecPay before article access is granted. Email-only restore is intentionally supported for each paid blog; anyone who knows a purchaser's email can restore their access, so add email verification if that is not acceptable for your audience. Do not expose payment credentials through `VITE_` variables.
+The amount is read from the published blog on the server; the deployment's `IOTEC_PAY_CURRENCY` determines the collection currency and the displayed currency. `ITX` accepts only provider test numbers `0111777770` through `0111777779`. `UGX` accepts local ten-digit numbers starting with `07` (sent to the provider as `2567...`). Payments are disabled by default. Both a configured currency and explicit server-side `IOTEC_PAY_ENABLED=true` are required, along with verified sign-in. Collections are checked against iotecPay before article access is granted. Access and restore are bound to a verified signed-in identity; knowing another reader's email or transaction ID does not grant access. Legacy payments without an identity binding require a separate verified migration; they are not automatically assigned to a caller. Do not expose payment credentials through `VITE_` variables.
 
 ### Step 3: Start the Application
 Once dependencies are installed, start both the Vite frontend server and the Convex backend watcher in parallel:
@@ -162,3 +162,94 @@ Open the local URL printed by Vite (typically `http://localhost:5173`) in your b
   ```
 - **Icons**: Do not hardcode inline `<svg>` elements inside components. Import icons from [`lucide-react`](https://lucide.dev/icons/) instead (e.g., `import { Plus, ArrowLeft } from 'lucide-react'`).
 - **Convex Guidelines**: Before writing or modifying backend code under `convex/`, review `convex/_generated/ai/guidelines.md` for project-specific Convex conventions.
+
+
+## Upstream integration (December 2026)
+
+The application follows the facilitator's landing/guest/admin component structure,
+Convex-backed articles, rich-text editor, image uploads, admin filters/tables, and
+ioTec Pay action flow. Grace's portrait, biography, links, blue `#090cc4` theme,
+legacy article slugs, excerpt-only posts, and original structured demo are preserved.
+`/blog?id=<Convex ID or legacy slug>` uses the existing router. Missing/unknown IDs
+never silently select another article. Demo fixtures live only in `src/data/mockBlogs.ts`;
+reader pages never import their full bodies. Convex is the runtime source of truth.
+
+### Local setup and verification
+
+Use Node.js 24+ and pnpm. `pnpm install --frozen-lockfile`, then configure your
+existing `.env.local` with the **development** deployment URL in `VITE_CONVEX_URL`.
+Do not copy another publication's secrets. The integration itself does not change
+`.env.local`, deploy Convex, seed a cloud database, or activate payments.
+
+`pnpm run dev:frontend` starts Vite only. After explicitly choosing your own dev
+Convex deployment, `pnpm run dev:backend` publishes/watches backend changes; inspect
+the deployment selection before running it. Existing deployments must receive the
+merged functions, optional schema fields, indexes, and auth config before the new
+UI can query them. The checked-in generated environment declarations are aligned
+locally; regenerate via the Convex workflow when publishing to your selected dev
+backend. Do not run deployment commands against production as part of setup.
+
+For optional demonstration data, the deployment owner can invoke
+`blogs:seedMockBlogsInternal` through authenticated Convex tooling against a
+verified **dev** target. Seeding only inserts missing slugs and never replaces
+existing articles. It is not called automatically by the browser. All seed
+articles are labelled demo content, not previous publications by Grace.
+
+```bash
+pnpm run lint
+pnpm run typecheck  # includes the separate convex/ TypeScript project
+pnpm test          # in-memory Convex, router and HTML-sanitization tests; no payment network
+pnpm run build
+```
+
+### Authentication is a setup blocker, not an anonymous admin bypass
+
+Set `USER_AUTH_ISSUER` and `USER_AUTH_AUDIENCE` on the **Convex deployment** to your
+chosen JWT provider. The current project does not include an OAuth login UI or a
+provider SDK. Wire the provider into `ConvexProviderWithAuth` (or its official
+provider adapter) in `src/main.tsx` so signed-in requests actually send verified
+access tokens. A plain `ConvexProvider` intentionally remains anonymous.
+
+Only after that setup, the deployment owner can use the internal
+`blogs:grantAdminInternal` operation with the verified user's `tokenIdentifier` to
+create the admin role record. There is no browser-accessible role assignment.
+All admin queries, writes, uploads, and draft/editor reads check that role on the
+server. The UI does not mount protected queries for unauthorized readers.
+Until sign-in is configured, admin/editor tools are preserved but unavailable;
+this is deliberate. Do not weaken the checks to preview them.
+
+### Payments remain disabled pending verified configuration
+
+Keep `IOTEC_PAY_ENABLED` unset or `false`. The server must also have
+`IOTEC_PAY_CURRENCY`, `IOTEC_PAY_BASE_URL`, `IOTEC_PAY_WALLET_ID`,
+`IOTEC_AUTH_ISSUER`, `IOTEC_AUTH_CLIENT_ID`, and `IOTEC_AUTH_CLIENT_SECRET`.
+All provider URLs must be HTTPS. None of these credentials belong in `VITE_*`
+variables. Do not put provider secrets in the browser or in version control.
+
+Before an operator enables payments, finish user authentication with verified
+email claims, verify provider/wallet credentials in the approved sandbox, and
+review currency/amount mapping. The action reserves a transaction before sending
+collection requests, matches provider transaction/amount/currency/wallet on
+confirmation, and keeps ambiguous outcomes pending rather than retrying a charge.
+Access keys alone and email-only recovery no longer unlock another identity's
+article. The 120-second UI polling window is not a final payment failure; pending
+attempts need reconciliation. No real collections have been tested here.
+
+### Known upstream limits
+
+- The admin table filters/paginates the latest 200 records; counts are bounded,
+  not publication-wide totals. Larger catalogues need indexed search and true
+  server pagination/aggregates.
+- Transactions and Subscribers pages are upstream placeholders, not finished
+  management screens.
+- Login UI/provider integration and payment reconciliation/webhook operations
+  remain follow-up work. There is no production readiness claim.
+- Rich text is sanitized before rendering; paid full bodies and editor HTML are
+  authorized on the server. Failed queries show a generic recovery screen.
+- Native Convex query caching replaces the upstream module-level retained cache,
+  which could otherwise retain private results across account changes.
+- The rich-text editor is lazy-loaded. Its large optional bundle still triggers
+  Vite's size advisory; the landing bundle is separate. The old `__dirname`
+  configuration warning is fixed using `import.meta.dirname`.
+- Browser visual verification may need to be repeated locally after configuring
+  the updated dev backend; offline tests do not substitute for that review.
