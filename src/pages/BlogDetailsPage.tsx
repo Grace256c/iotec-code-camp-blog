@@ -1,111 +1,136 @@
-import { ArrowLeft, Clock } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { useQuery } from 'convex/react'
+import { ArrowLeft, FileEdit, Loader2 } from 'lucide-react'
+import { api } from '../../convex/_generated/api'
+import {BlogContent, BlogHeader, BlogPaywallDialog} from "@/components/blog"
 import { Button } from '@/components/ui/button'
-import { MOCK_BLOGS } from '@/data/mockBlogs'
-import { useLocation, useNavigate } from '../navigation/router-context'
-import { PATHS } from '../navigation/paths'
+import { useLocation, useNavigate } from '@/navigation/router-context'
+import { PATHS } from '@/navigation/paths'
 
-export function BlogDetailsPage() {
+export function BlogDetailsPage(): React.JSX.Element {
   const navigate = useNavigate()
   const { search } = useLocation()
-  const blogId = new URLSearchParams(search).get('id')
-  const blog = MOCK_BLOGS.find((entry) => entry.id === blogId)
-  const articleBody = blog?.body?.sections.length ? blog.body : undefined
+  const [accessKeys, setAccessKeys] = useState<Record<string, string>>({})
+
+  const { requestedId, cameFromCreate } = useMemo(() => {
+    const params = new URLSearchParams(search)
+    return {
+      requestedId: params.get('id'),
+      cameFromCreate: params.get('from') === 'create',
+    }
+  }, [search])
+
+  const currentIdentifier = requestedId?.trim() ? requestedId : null
+  let storedAccessKey: string | undefined;
+  try {
+    storedAccessKey = currentIdentifier ? window.localStorage.getItem(`blog-access:${currentIdentifier}`) ?? undefined : undefined
+  } catch { /* Storage may be unavailable in private browser contexts. */ }
+  const accessKey = currentIdentifier ? accessKeys[currentIdentifier] ?? storedAccessKey : undefined
+  const blog = useQuery(api.blogs.getByIdOrSlug,
+    currentIdentifier ? { identifier: currentIdentifier, accessKey } : 'skip')
+  const viewer = useQuery(api.blogs.viewerAccess)
+
+  if (!currentIdentifier) {
+    return <div className="py-16"><h1 className="font-serif text-3xl">Blog Details</h1>
+      <p className="mt-3 text-sm text-muted-foreground">No blog selected. Choose a blog from the landing page.</p>
+      <Button className="mt-5" variant="outline" onClick={() => navigate(PATHS.LANDING)}>Back to blogs</Button>
+    </div>
+  }
+
+  if (blog === undefined) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-1 items-center justify-center py-24 text-xs text-muted-foreground">
+        <Loader2 aria-hidden="true" className="mr-2 size-4 animate-spin text-primary" />
+        <span>Loading blog&hellip;</span>
+      </div>
+    )
+  }
+
+  if (blog === null) {
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-start justify-center py-24">
+        <h1 className="font-serif text-xl text-foreground">Blog not found.</h1>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => navigate(PATHS.LANDING)}
+          className="mt-4"
+        >
+          Back to Landing
+        </Button>
+      </div>
+    )
+  }
+
+  const isUnlocked = blog.hasAccess
+  const isLocked = blog.isPaid && !isUnlocked
+
+  const handleUnlockCurrentBlog = (key: string): void => {
+    const identifier = requestedId ?? blog._id
+    try { window.localStorage.setItem(`blog-access:${identifier}`, key) } catch { /* Keep access in memory. */ }
+    setAccessKeys((prev) => ({ ...prev, [identifier]: key }))
+  }
+
 
   return (
-    <div className="flex flex-1 flex-col py-8 sm:py-12">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => navigate(PATHS.LANDING)}
-        className="self-start px-3.5 py-1.5 text-xs font-medium shadow-2xs"
-      >
-        <ArrowLeft aria-hidden="true" className="size-3.5 text-muted-foreground" />
-        <span>Back to blogs</span>
-      </Button>
+    <article className="mx-auto flex w-full max-w-2xl flex-1 flex-col py-8 sm:py-12">
+      {/* Top Navigation & Context Actions */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => navigate(PATHS.LANDING)}
+            className="bg-white px-3.5 py-1.5 text-xs font-medium shadow-2xs"
+          >
+            <ArrowLeft
+              aria-hidden="true"
+              className="size-3.5 text-muted-foreground"
+            />
+            <span>Back to Landing</span>
+          </Button>
 
-      {!blogId?.trim() || !blog ? (
-        <div className="my-auto max-w-xl py-16">
-          <h1 className="font-serif text-3xl font-normal tracking-tight text-foreground">
-            {blogId?.trim() ? 'Blog not found' : 'Blog Details'}
-          </h1>
-          <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            {!blogId?.trim()
-              ? 'No blog selected. Choose a blog from the landing page.'
-              : 'Blog not found. Please choose another blog from the landing page.'}
-          </p>
-        </div>
-      ) : (
-        <article aria-labelledby="blog-title" className="mx-auto mt-10 w-full min-w-0 max-w-4xl sm:mt-14">
-          <header className="mx-auto max-w-3xl">
-            <div className="flex items-center gap-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                {blog.category}
-              </p>
-              <span aria-hidden="true" className="h-px w-10 bg-border" />
-            </div>
-            <h1 id="blog-title" className="mt-4 font-serif text-3xl leading-tight font-normal tracking-tight text-foreground sm:text-4xl lg:text-5xl">
-              {blog.title}
-            </h1>
-            {articleBody?.isDemo && (
-              <p className="mt-5 border-l-2 border-primary pl-4 text-sm leading-7 text-muted-foreground">
-                <span className="font-semibold text-primary">Demo article.</span>{' '}
-                This original sample is for demonstration, not a previously published article
-                by Grace Nakiyemba. The date and reading time below are sample metadata.
-              </p>
-            )}
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs leading-5 text-muted-foreground sm:text-sm">
-              <span>{blog.date}</span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock aria-hidden="true" className="size-3.5 shrink-0" />
-                {blog.readTime}
-              </span>
-            </div>
-          </header>
-
-          {blog.imageUrl && (
-            <div className="mt-8 aspect-16/10 overflow-hidden rounded-xl border border-border bg-muted sm:mt-10">
-              <img
-                src={blog.imageUrl}
-                alt={blog.imageAlt}
-                width={900}
-                height={563}
-                fetchPriority="high"
-                className="h-full w-full object-cover"
-              />
-            </div>
+          {cameFromCreate && viewer?.admin && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() =>
+                navigate(PATHS.ADMIN_CREATE_BLOG, {
+                  search: `?editId=${blog._id}`,
+                })
+              }
+              className="gap-1.5 bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-2xs"
+            >
+              <FileEdit aria-hidden="true" className="size-3.5" />
+              <span>Back to Edit</span>
+            </Button>
           )}
+        </div>
 
-          <section aria-labelledby="preview-heading" className="mx-auto mt-10 max-w-3xl sm:mt-12">
-            <h2 id="preview-heading" className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              {articleBody ? 'Overview' : 'Article preview'}
-            </h2>
-            <p className="mt-4 text-base leading-8 text-foreground/85 sm:text-lg sm:leading-9">
-              {blog.excerpt}
-            </p>
-            {articleBody ? (
-              <div className="mt-10 space-y-10 sm:mt-12 sm:space-y-12">
-                {articleBody.sections.map((section) => (
-                  <section key={section.heading}>
-                    <h2 className="font-serif text-2xl leading-snug font-normal tracking-tight text-foreground sm:text-3xl">
-                      {section.heading}
-                    </h2>
-                    <div className="mt-4 space-y-5 text-base leading-8 text-foreground/85 sm:text-lg sm:leading-9">
-                      {section.paragraphs.map((paragraph) => (
-                        <p key={paragraph}>{paragraph}</p>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-8 border-t border-border pt-5 text-sm leading-7 text-muted-foreground">
-                Only an excerpt is available for this post. The full article is not available yet.
-              </p>
-            )}
-          </section>
-        </article>
+
+      </div>
+
+      {/* 1. Article Header (Badges, Read Time, Date, Title, Subtitle, Featured Image, Author) */}
+      <BlogHeader blog={blog} isUnlocked={isUnlocked} />
+
+      {/* 2. Rich-Text Article Content (Strictly preview-only HTML from Convex when locked) */}
+      {blog.excerptOnly && <p className="mt-8 text-xs font-semibold uppercase tracking-widest text-primary">Article preview</p>}
+      <BlogContent html={blog.authorizedHtml} isLocked={isLocked} />
+      {blog.excerptOnly && <p className="mt-8 border-t border-border pt-5 text-sm text-muted-foreground">Only an excerpt is available for this post. The full article is not available yet.</p>}
+
+      {isLocked && !viewer?.payments && <p className="mt-8 rounded-xl border border-border bg-card p-5 text-sm leading-7 text-muted-foreground">This article requires subscriber access. Checkout is not available until secure sign-in and payments are configured.</p>}
+
+      {/* 3. Paywall Dialog (Displayed when blog is paid and not unlocked) */}
+      {isLocked && viewer?.payments && (
+        <BlogPaywallDialog
+          blogId={blog._id}
+          priceAmount={blog.priceAmount}
+          paymentCurrency={blog.paymentCurrency}
+          onUnlock={handleUnlockCurrentBlog}
+        />
       )}
-    </div>
+    </article>
   )
 }

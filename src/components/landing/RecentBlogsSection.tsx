@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, ArrowRight, Clock } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { MOCK_BLOGS, type BlogCategory, type BlogPostPreview } from '@/data/mockBlogs'
+import { ArrowLeft, ArrowRight, Clock, Loader2 } from 'lucide-react'
+import { api } from '../../../convex/_generated/api'
+import { Button } from '@/components/ui/button.tsx'
+import { Card } from '@/components/ui/card.tsx'
+import type { BlogCategory } from '@/data/mockBlogs.ts'
+import { useCachedQuery } from '@/lib/useCachedQuery'
 import { useNavigate } from '@/navigation/router-context'
-import { PATHS } from '@/navigation/paths'
+import { PATHS } from '@/navigation/paths.ts'
 
 type FilterCategory = 'All' | BlogCategory
 
@@ -16,20 +18,27 @@ function subscribeToViewport(onChange: () => void) {
 }
 
 function getVisibleCards() {
-  if (window.innerWidth >= 1024) return 3
-  if (window.innerWidth >= 768) return 2
-  return 1
-}
-
-function getServerVisibleCards() {
-  return 3
+  return window.innerWidth >= 1024 ? 3 : window.innerWidth >= 768 ? 2 : 1
 }
 
 function formatStepNumber(num: number): string {
   return String(Math.max(1, num)).padStart(2, '0')
 }
 
-function BlogCard({ blog, onRead }: { blog: BlogPostPreview; onRead: () => void }) {
+interface BlogCardItem {
+  _id: string
+  title: string
+  excerpt: string
+  category: BlogCategory
+  date: string
+  readTime: string
+  isPaid: boolean
+  priceLabel: string
+  imageUrl: string
+  imageAlt: string
+}
+
+function BlogCard({ blog, onRead }: { blog: BlogCardItem; onRead: () => void }) {
   return (
     <Card className="group relative flex h-full flex-col gap-0 overflow-hidden rounded-xl border-border bg-white p-0 py-0 shadow-2xs transition-shadow hover:shadow-md">
       <div className="aspect-16/10 w-full overflow-hidden bg-muted">
@@ -100,26 +109,19 @@ export function RecentBlogsSection() {
   const navigate = useNavigate()
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
-  const handleReadBlog = (blogId: BlogPostPreview['id']) => {
-    navigate(PATHS.BLOG_DETAILS, { search: new URLSearchParams({ id: blogId }).toString() })
-  }
-
   const [selectedCategory, setSelectedCategory] = useState<FilterCategory>('All')
   const [isSeeAll, setIsSeeAll] = useState(false)
   const [currentIndex, setCurrentIndex] = useState(0)
-  const visibleCards = useSyncExternalStore(
-    subscribeToViewport,
-    getVisibleCards,
-    getServerVisibleCards,
+  const visibleCards = useSyncExternalStore(subscribeToViewport, getVisibleCards, () => 3)
+  const publishedBlogsQuery = useCachedQuery(
+    api.blogs.listPublished,
+    selectedCategory === 'All' ? {} : { category: selectedCategory },
   )
 
-  const filteredBlogs =
-    selectedCategory === 'All'
-      ? MOCK_BLOGS
-      : MOCK_BLOGS.filter((blog) => blog.category === selectedCategory)
+  const filteredBlogs = publishedBlogsQuery ?? []
 
   const maxStartIndex = Math.max(0, filteredBlogs.length - visibleCards)
-  const totalSteps = maxStartIndex + 1
+  const totalSteps = Math.max(1, maxStartIndex + 1)
   const clampedIndex = Math.min(currentIndex, maxStartIndex)
 
   const scrollToStep = useCallback(
@@ -281,14 +283,23 @@ export function RecentBlogsSection() {
         </div>
       </div>
 
-      {/* Blogs Display: Horizontal Carousel (when See All is inactive) vs Expanded Grid (when See All is active) */}
-      {isSeeAll ? (
+      {/* Loading State */}
+      {publishedBlogsQuery === undefined ? (
+        <div className="mt-12 flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />
+          <span>Loading published articles&hellip;</span>
+        </div>
+      ) : filteredBlogs.length === 0 ? (
+        <p className="mt-8 py-8 text-sm text-muted-foreground">No published blogs in this category yet.</p>
+      ) : isSeeAll ? (
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredBlogs.map((blog) => (
             <BlogCard
-              key={blog.id}
+              key={blog._id}
               blog={blog}
-              onRead={() => handleReadBlog(blog.id)}
+              onRead={() =>
+                navigate(PATHS.BLOG_DETAILS, { search: `?id=${blog._id}` })
+              }
             />
           ))}
         </div>
@@ -300,13 +311,15 @@ export function RecentBlogsSection() {
         >
           {filteredBlogs.map((blog) => (
             <div
-              key={blog.id}
+              key={blog._id}
               data-carousel-item
               className="w-full shrink-0 snap-start md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]"
             >
               <BlogCard
                 blog={blog}
-                onRead={() => handleReadBlog(blog.id)}
+                onRead={() =>
+                  navigate(PATHS.BLOG_DETAILS, { search: `?id=${blog._id}` })
+                }
               />
             </div>
           ))}

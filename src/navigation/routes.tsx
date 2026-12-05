@@ -1,9 +1,10 @@
-import { useEffect, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { PublicLayout } from '../layouts/PublicLayout'
 import { AdminLayout } from '../layouts/AdminLayout'
 import { LandingPage } from '../pages/LandingPage'
 import { BlogDetailsPage } from '../pages/BlogDetailsPage'
 import { AdminBlogsPage } from '../pages/admin/AdminBlogsPage'
+const CreateBlogPage = lazy(() => import('../pages/admin/CreateBlogPage').then(module => ({ default: module.CreateBlogPage })))
 import { AdminTransactionsPage } from '../pages/admin/AdminTransactionsPage'
 import { AdminUsersPage } from '../pages/admin/AdminUsersPage'
 import { useLocation, useNavigate } from './router-context'
@@ -45,6 +46,12 @@ const ROUTES: readonly RouteConfig[] = [
     component: AdminBlogsPage,
   },
   {
+    path: PATHS.ADMIN_CREATE_BLOG,
+    title: 'Create Blog | Admin Dashboard — The Tech Report',
+    layout: 'admin',
+    component: CreateBlogPage,
+  },
+  {
     path: PATHS.ADMIN_TRANSACTIONS,
     title: 'Transactions | Admin Dashboard — The Tech Report',
     layout: 'admin',
@@ -52,7 +59,7 @@ const ROUTES: readonly RouteConfig[] = [
   },
   {
     path: PATHS.ADMIN_USERS,
-    title: 'Users | Admin Dashboard — The Tech Report',
+    title: 'Subscribers | Admin Dashboard — The Tech Report',
     layout: 'admin',
     component: AdminUsersPage,
   },
@@ -83,7 +90,7 @@ export function AppRouter() {
   if (ResolvedRoute.layout === 'admin') {
     return (
       <AdminLayout>
-        <PageComponent />
+        <Suspense fallback={<p role="status" className="py-12 text-muted-foreground">Loading page…</p>}><PageComponent /></Suspense>
       </AdminLayout>
     )
   }
@@ -94,4 +101,3 @@ export function AppRouter() {
     </PublicLayout>
   )
 }
-

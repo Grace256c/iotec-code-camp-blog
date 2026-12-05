@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { PATHS, type AppPath } from './paths'
+
 import { RouterContext, useLocation, useNavigate, type NavigateOptions } from './router-context'
 
 function normalizePath(rawPath: string): string {
@@ -15,18 +16,18 @@ function normalizePath(rawPath: string): string {
   return rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath
 }
 
-function readLocation() {
-  return typeof window === 'undefined'
-    ? { pathname: PATHS.LANDING, search: '' }
-    : { pathname: normalizePath(window.location.pathname), search: window.location.search }
-}
-
 export function RouterProvider({ children }: { children: ReactNode }) {
-  const [location, setLocation] = useState(readLocation)
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? normalizePath(window.location.pathname) : PATHS.LANDING,
+  )
+  const [search, setSearch] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.search : '',
+  )
 
   useEffect(() => {
     const handlePopState = () => {
-      setLocation(readLocation())
+      setPathname(normalizePath(window.location.pathname))
+      setSearch(window.location.search)
     }
 
     window.addEventListener('popstate', handlePopState)
@@ -34,32 +35,38 @@ export function RouterProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const navigate = useCallback((to: AppPath, options?: NavigateOptions) => {
-    const pathname = normalizePath(to)
+    const normalizedTarget = normalizePath(to)
     const query = new URLSearchParams(options?.search).toString()
-    const search = query ? `?${query}` : ''
-    const target = `${pathname}${search}`
-    if (`${window.location.pathname}${window.location.search}` !== target) {
+    const nextSearch = query ? `?${query}` : ''
+    const nextUrl = `${normalizedTarget}${nextSearch}`
+
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       if (options?.replace) {
-        window.history.replaceState({}, '', target)
+        window.history.replaceState({}, '', nextUrl)
       } else {
-        window.history.pushState({}, '', target)
+        window.history.pushState({}, '', nextUrl)
       }
     }
-    setLocation({ pathname, search })
+    setPathname(normalizedTarget)
+    setSearch(nextSearch)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
-  const value = useMemo(() => ({ ...location, navigate }), [location, navigate])
+  const value = useMemo(
+    () => ({ pathname, search, navigate }),
+    [pathname, search, navigate],
+  )
 
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>
 }
 
 export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   to: AppPath
+  search?: string
   replace?: boolean
 }
 
-export function Link({ to, replace, onClick, children, ...rest }: LinkProps) {
+export function Link({ to, search, replace, onClick, children, ...rest }: LinkProps) {
   const navigate = useNavigate()
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -75,11 +82,11 @@ export function Link({ to, replace, onClick, children, ...rest }: LinkProps) {
       return
     }
     event.preventDefault()
-    navigate(to, { replace })
+    navigate(to, { replace, search })
   }
 
   return (
-    <a href={to} onClick={handleClick} {...rest}>
+    <a href={`${to}${search ? `?${new URLSearchParams(search).toString()}` : ''}`} onClick={handleClick} {...rest}>
       {children}
     </a>
   )
@@ -93,7 +100,8 @@ export interface NavLinkProps extends Omit<LinkProps, 'className' | 'children'> 
 
 export function NavLink({ to, className, children, ...rest }: NavLinkProps) {
   const { pathname } = useLocation()
-  const isActive = pathname === to
+  const isActive =
+    pathname === to || (to !== PATHS.LANDING && pathname.startsWith(`${to}/`))
 
   const resolvedClassName =
     typeof className === 'function' ? className({ isActive }) : className
@@ -112,4 +120,3 @@ export function NavLink({ to, className, children, ...rest }: NavLinkProps) {
     </Link>
   )
 }
-
