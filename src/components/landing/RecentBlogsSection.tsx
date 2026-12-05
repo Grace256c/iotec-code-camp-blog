@@ -1,5 +1,6 @@
+import { BlogLoadingState } from '@/components/BlogLoadingState'
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, ArrowRight, Clock, Loader2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock } from 'lucide-react'
 import { api } from '../../../convex/_generated/api'
 import { Button } from '@/components/ui/button.tsx'
 import { Card } from '@/components/ui/card.tsx'
@@ -285,10 +286,7 @@ export function RecentBlogsSection() {
 
       {/* Loading State */}
       {publishedBlogsQuery === undefined ? (
-        <div className="mt-12 flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
-          <Loader2 aria-hidden="true" className="size-4 animate-spin text-primary" />
-          <span>Loading published articles&hellip;</span>
-        </div>
+        <BlogLoadingState key={selectedCategory} />
       ) : filteredBlogs.length === 0 ? (
         <p className="mt-8 py-8 text-sm text-muted-foreground">No published blogs in this category yet.</p>
       ) : isSeeAll ? (

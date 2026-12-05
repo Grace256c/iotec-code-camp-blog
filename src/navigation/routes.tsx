@@ -1,3 +1,4 @@
+import { BlogDataBoundary } from '../components/BlogDataBoundary'
 import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { PublicLayout } from '../layouts/PublicLayout'
 import { AdminLayout } from '../layouts/AdminLayout'
@@ -68,7 +69,7 @@ const ROUTES: readonly RouteConfig[] = [
 const DEFAULT_ROUTE = ROUTES[0]
 
 export function AppRouter() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
 
   const matchedRoute = ROUTES.find((route) => route.path === pathname) ?? DEFAULT_ROUTE
@@ -89,15 +90,17 @@ export function AppRouter() {
 
   if (ResolvedRoute.layout === 'admin') {
     return (
-      <AdminLayout>
+      <BlogDataBoundary title="Admin tools"><AdminLayout>
         <Suspense fallback={<p role="status" className="py-12 text-muted-foreground">Loading page…</p>}><PageComponent /></Suspense>
-      </AdminLayout>
+      </AdminLayout></BlogDataBoundary>
     )
   }
 
   return (
     <PublicLayout>
-      <PageComponent />
+      {ResolvedRoute.path === PATHS.LANDING
+        ? <PageComponent />
+        : <BlogDataBoundary key={`${pathname}${search}`} title="Blog content"><PageComponent /></BlogDataBoundary>}
     </PublicLayout>
   )
 }

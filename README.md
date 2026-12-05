@@ -253,3 +253,72 @@ attempts need reconciliation. No real collections have been tested here.
   configuration warning is fixed using `import.meta.dirname`.
 - Browser visual verification may need to be repeated locally after configuring
   the updated dev backend; offline tests do not substitute for that review.
+
+
+### Troubleshooting local blog loading
+
+A read-only probe during this fix reproduced `Could not find public function for
+'blogs:listPublished'` on the configured development backend. The URL was present,
+valid and reachable. This means that backend did not have the merged blog query;
+changing the portrait or adding fake credentials cannot fix the deployment mismatch.
+No functions or payment settings were deployed/changed during the investigation.
+
+The landing hero is independent of the blog-data boundary. A query error now shows
+**Unable to load recent blogs** in that section, leaving the hero, navigation and
+footer mounted. **Try again** remounts only the failed section; it does not reload
+the entire app or start an application retry loop. React/Convex retain the original
+query diagnostic in the developer console. No mock data is substituted.
+
+Missing or invalid `VITE_CONVEX_URL` now renders a localized configuration message,
+instead of crashing the entry point. Check `.env.local` and restart Vite after an
+environment change. A syntactically valid URL does not prove the required functions
+are installed. Only an authorized operator should publish the merged functions to
+the verified development deployment, as a separate operation. Do not disable admin
+or payment guards to make a local preview appear operational.
+
+A query that has not resolved after 15 seconds shows either a disconnected-service
+or slow-connected-service message based on Convex connection state. This is a UI
+status timer, not a fetch retry timer. Native Convex reconnection/reactivity remains
+in place, so real results can replace the notice when the service recovers.
+
+The portrait uses its real 4000 × 5433 intrinsic dimensions and is absolutely
+positioned inside the unchanged 4:5 card with `object-cover`. This avoids relying
+on percentage height resolution inside an aspect-ratio flex container.
+
+Browser automation was unavailable for this investigation. To verify manually:
+
+1. Run `pnpm run dev:frontend` and open `http://localhost:5173`. The hero, portrait,
+   professional links, header and footer should remain visible even if the blog
+   query fails. Only the blog section should show the error.
+2. In DevTools **Console**, filter for `blogs:listPublished`. Before backend setup,
+   expect the missing-public-function diagnostic. After the correctly selected
+   dev backend is updated separately, the query should load real published cards,
+   or show the honest empty-list state if no posts have been published.
+3. In **Network**, select **WS**, open the connection to your configured
+   `*.convex.cloud` host, and inspect **Messages** for the query failure. A connected
+   WebSocket can still report a missing function; this is different from a failed
+   WebSocket handshake/offline connection. Do not paste credentials into the console.
+4. In **Network → Img**, confirm `grace-portrait` returns successfully. In Console,
+   run the following read-only measurement:
+
+   ```js
+   (() => {
+     const image = document.querySelector('img[alt="Portrait of Grace Nakiyemba"]');
+     return {
+       loaded: image.complete && image.naturalWidth > 0,
+       naturalSize: [image.naturalWidth, image.naturalHeight],
+       imageBox: image.getBoundingClientRect().toJSON(),
+       cardBox: image.parentElement.getBoundingClientRect().toJSON(),
+       position: getComputedStyle(image).position,
+       objectFit: getComputedStyle(image).objectFit,
+     };
+   })()
+   ```
+
+   Expect `loaded: true`, `position: "absolute"`, `objectFit: "cover"`, and an image
+   box filling the card's inner area. Check a narrow mobile viewport and desktop;
+   the photo should stack first on mobile and remain left on desktop.
+5. To test a connection outage, switch DevTools Network to **Offline** after the
+   page has loaded, then choose an uncached blog category. After 15 seconds the
+   localized connection notice should appear without removing the hero. Restore
+   **Online** and verify recovery. Cached real cards may remain visible while offline.

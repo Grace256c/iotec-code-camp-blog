@@ -42,13 +42,14 @@ export function HeroSection() {
               className="absolute top-3.5 left-3.5 z-10 h-1.5 w-4 rounded-full bg-background/90 shadow-2xs"
             />
 
+            {/* Anchor to the aspect-ratio card; percentage height in its flex flow can leave a gap. */}
             <img
               src={gracePortrait}
               alt="Portrait of Grace Nakiyemba"
               fetchPriority="high"
-              width={680}
-              height={716}
-              className="size-full object-cover object-center"
+              width={4000}
+              height={5433}
+              className="absolute inset-0 h-full w-full object-cover object-center"
             />
 
             <div
